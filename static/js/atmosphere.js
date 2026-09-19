@@ -42,7 +42,7 @@
         const vec3 RAYLEIGH_COEFF = vec3(35.0, 82.8, 142.7); 
         const float MIE_COEFF = 133.8;
         
-        const float RAYLEIGH_SCALE_HEIGHT = 0.0125; // 8km / 6371km * 10? No. 8/6371 = 0.00125. Let's stick to simple
+        const float RAYLEIGH_SCALE_HEIGHT = 0.0125; // 8km / 6371km * 10
         // Actually, if we scaled R to 1, scale height is 8/6371 = 0.001255.
         // Let's use 0.0015 for slightly thicker atmosphere look
         const float H_R = 0.0015;
