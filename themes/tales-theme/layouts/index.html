@@ -1,6 +1,6 @@
 {{ define "main" }}
     <ul class="tale-list">
-        {{ $allContent := where .Site.RegularPages "Section" "in" (slice "tales" "thoughts") }}
+        {{ $allContent := where .Site.RegularPages "Section" "in" (slice "tales" "thoughts" "shorts") }}
         {{ range $allContent.ByDate.Reverse }}
         <li class="tale-item">
             <h2><a href="{{ .Permalink }}">{{ .Title }}</a></h2>
@@ -9,6 +9,8 @@
                     <span class="content-type-badge tale">Tale</span>
                 {{ else if eq .Section "thoughts" }}
                     <span class="content-type-badge thought">Thought</span>
+                {{ else if eq .Section "shorts" }}
+                    <span class="content-type-badge short">Short</span>
                 {{ end }}
                 <span>{{ .Date.Format "January 2, 2006" }}</span>
             </div>
