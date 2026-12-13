@@ -1,11 +1,13 @@
 {{ define "main" }}
-    <article>
+    <article class="section-{{ .Section }}">
         <h1>{{ .Title }}</h1>
         <div class="meta">
             {{ if eq .Section "tales" }}
                 <span class="content-type-badge tale">Tale</span>
             {{ else if eq .Section "thoughts" }}
                 <span class="content-type-badge thought">Thought</span>
+            {{ else if eq .Section "shorts" }}
+                <span class="content-type-badge short">Short</span>
             {{ end }}
             <span>{{ .Date.Format "January 2, 2006" }}</span>
         </div>

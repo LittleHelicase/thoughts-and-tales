@@ -8,14 +8,23 @@
                     <span class="content-type-badge tale">Tale</span>
                 {{ else if eq .Section "thoughts" }}
                     <span class="content-type-badge thought">Thought</span>
+                {{ else if eq .Section "shorts" }}
+                    <span class="content-type-badge short">Short</span>
                 {{ end }}
                 <span>{{ .Date.Format "January 2, 2006" }}</span>
             </div>
-            {{ if .Summary }}
+            {{ if eq .Section "shorts" }}
+                {{ with findRE `(?s)<p(?:\s[^>]*)?>.*?</p>` .Content 1 }}
+                <div class="tale-summary">
+                    {{ index . 0 | safeHTML }}
+                </div>
+                {{ end }}
+            {{ else if .Summary }}
             <div class="tale-summary">
                 {{ .Summary }}
             </div>
             {{ end }}
+            <a href="{{ .Permalink }}" class="read-more">Read <span aria-hidden="true">&rarr;</span></a>
         </li>
         {{ end }}
     </ul>
