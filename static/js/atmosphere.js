@@ -32,6 +32,7 @@
         uniform vec2 u_resolution;
         uniform float u_time;
         uniform vec2 u_sun_pos;
+        uniform sampler2D u_trees;
         varying vec2 v_uv;
 
         // Normalized Constants (R = 1.0)
@@ -76,131 +77,156 @@
             // Sun Direction
             vec3 sunDir = normalize(vec3(u_sun_pos, -1.0)); 
 
-            // Check intersection with Earth (Occlusion)
-            vec2 earthHit = raySphere(ro, rd, EARTH_RADIUS);
-            bool isEarth = earthHit.x > 0.0;
+            // Exact geometric Earth horizon for camera at ro = (0, 1.0001, 0)
+            float tanDip = sqrt(ro.y * ro.y - EARTH_RADIUS * EARTH_RADIUS) / EARTH_RADIUS;
+            float horizonY = -0.5 - tanDip * sqrt(p.x * p.x + 1.0);
 
-            // Check intersection with atmosphere
-            vec2 hit = raySphere(ro, rd, ATMOSPHERE_RADIUS);
-            
+            // Antialiased sky mask (1.0 above horizon, 0.0 below horizon)
+            float pxSize = 2.0 / u_resolution.y;
+            float skyMask = smoothstep(-pxSize, pxSize, p.y - horizonY);
+            bool isEarth = (p.y < horizonY - pxSize);
+
             // Default to black/space
             vec3 color = vec3(0.0);
             
-            if (!isEarth && hit.y > 0.0) {
-                float rayLen = hit.y; 
-
-                // Ray march (only if looking at sky)
-                vec3 totalRayleigh = vec3(0.0);
-                vec3 totalMie = vec3(0.0);
-                float opticalDepthR = 0.0;
-                float opticalDepthM = 0.0;
-
-                float stepSize = rayLen / float(STEPS);
-                vec3 currentPos = ro;
-
-                for (int i = 0; i < STEPS; i++) {
-                    vec3 samplePos = currentPos + rd * (stepSize * 0.5);
-                    float height = length(samplePos) - EARTH_RADIUS;
-                    
-                    if (height < 0.0) break; 
-
-                    float hr = exp(-height / H_R) * stepSize;
-                    float hm = exp(-height / H_M) * stepSize;
-
-                    opticalDepthR += hr;
-                    opticalDepthM += hm;
-
-                    // Secondary ray to sun
-                    float sunRayLen = raySphere(samplePos, sunDir, ATMOSPHERE_RADIUS).y;
-                    float sHeight = height; 
-                    float sOpticalDepthR = exp(-sHeight / H_R) * sunRayLen;
-                    float sOpticalDepthM = exp(-sHeight / H_M) * sunRayLen;
-
-                    vec3 tau = RAYLEIGH_COEFF * (opticalDepthR + sOpticalDepthR) + MIE_COEFF * 1.1 * (opticalDepthM + sOpticalDepthM);
-                    vec3 attenuation = exp(-tau);
-
-                    totalRayleigh += hr * attenuation;
-                    totalMie += hm * attenuation;
-
-                    currentPos += rd * stepSize;
+            if (!isEarth) {
+                vec3 skyRd = rd;
+                if (p.y < horizonY + pxSize) {
+                    skyRd = normalize(vec3(p.x, horizonY + pxSize + 0.5, -1.0));
                 }
+                vec2 hit = raySphere(ro, skyRd, ATMOSPHERE_RADIUS);
 
-                // Phase functions
-                float mu = dot(rd, sunDir);
-                float phaseR = 3.0 / (16.0 * 3.14159) * (1.0 + mu * mu);
-                float phaseM = 3.0 / (8.0 * 3.14159) * ((1.0 - G * G) * (1.0 + mu * mu)) / ((2.0 + G * G) * pow(1.0 + G * G - 2.0 * G * mu, 1.5));
+                if (hit.y > 0.0) {
+                    float rayLen = hit.y; 
 
-                color = (totalRayleigh * phaseR * RAYLEIGH_COEFF + totalMie * phaseM * MIE_COEFF) * 80.0; 
+                    // Ray march (only if looking at sky)
+                    vec3 totalRayleigh = vec3(0.0);
+                    vec3 totalMie = vec3(0.0);
+                    float opticalDepthR = 0.0;
+                    float opticalDepthM = 0.0;
+
+                    float stepSize = rayLen / float(STEPS);
+                    vec3 currentPos = ro;
+
+                    for (int i = 0; i < STEPS; i++) {
+                        vec3 samplePos = currentPos + skyRd * (stepSize * 0.5);
+                        float height = length(samplePos) - EARTH_RADIUS;
+                        
+                        if (height < 0.0) break; 
+
+                        float hr = exp(-height / H_R) * stepSize;
+                        float hm = exp(-height / H_M) * stepSize;
+
+                        opticalDepthR += hr;
+                        opticalDepthM += hm;
+
+                        // Smooth Earth shadow on secondary ray toward the sun for realistic twilight
+                        float bSun = dot(samplePos, sunDir);
+                        float shadow = 1.0;
+                        if (bSun < 0.0) {
+                            float closestDist = sqrt(max(0.0, dot(samplePos, samplePos) - bSun * bSun));
+                            shadow = smoothstep(EARTH_RADIUS - 0.0025, EARTH_RADIUS + 0.0025, closestDist);
+                        }
+
+                        if (shadow > 0.001) {
+                            float sunRayLen = raySphere(samplePos, sunDir, ATMOSPHERE_RADIUS).y;
+                            float sHeight = height; 
+                            float sOpticalDepthR = exp(-sHeight / H_R) * sunRayLen;
+                            float sOpticalDepthM = exp(-sHeight / H_M) * sunRayLen;
+
+                            vec3 tau = RAYLEIGH_COEFF * (opticalDepthR + sOpticalDepthR) + MIE_COEFF * 1.1 * (opticalDepthM + sOpticalDepthM);
+                            vec3 attenuation = exp(-tau) * shadow;
+
+                            totalRayleigh += hr * attenuation;
+                            totalMie += hm * attenuation;
+                        }
+
+                        currentPos += skyRd * stepSize;
+                    }
+
+                    // Phase functions
+                    float mu = dot(skyRd, sunDir);
+                    float phaseR = 3.0 / (16.0 * 3.14159) * (1.0 + mu * mu);
+                    float phaseM = 3.0 / (8.0 * 3.14159) * ((1.0 - G * G) * (1.0 + mu * mu)) / ((2.0 + G * G) * pow(1.0 + G * G - 2.0 * G * mu, 1.5));
+
+                    color = (totalRayleigh * phaseR * RAYLEIGH_COEFF + totalMie * phaseM * MIE_COEFF) * 80.0; 
+                }
             }
             
-            // Draw Sun Disk (Screen Space)
-            // Clamp sun Y to be at least at the horizon (-0.5) for glow calculation
-            // This ensures the glow seems to come from the boundary when sun is low
-            
-            float horizonY = -0.5; // Approx horizon in screen space with current camera offset
+            // Sun Disk, Bloom, and Horizon Glow — strictly clipped by the Earth horizon
+            float sunHorizonY = -0.5 - tanDip * sqrt(u_sun_pos.x * u_sun_pos.x + 1.0);
             float sunY = u_sun_pos.y - 0.5;
+            float sunElev = sunY - sunHorizonY;
             
-            // The sun disk itself is drawn at actual position
             vec2 sunScreenPos = vec2(u_sun_pos.x, sunY); 
             float sunDist = length(p - sunScreenPos);
-            float sunCore = smoothstep(0.04, 0.02, sunDist);
+
+            // Crisp solar disk with subtle antialiased limb
+            float sunRadius = 0.052;
+            float sunCore = 1.0 - smoothstep(sunRadius - pxSize * 2.5, sunRadius + pxSize * 1.5, sunDist);
+
+            // Fraction of solar disk above the horizon so direct bloom fades out as the sun sets
+            float sunVisible = smoothstep(-sunRadius, sunRadius, sunElev);
+
+            // Circular solar bloom around the visible disk
+            float sunBloom = (exp(-sunDist * 26.0) * 0.32 + exp(-sunDist * 11.0) * 0.07) * sunVisible;
             
-            // If earth hit, sun disk is occluded (0 core)
-            if (isEarth) sunCore = 0.0;
-            
-            // 1. Circular bloom around the sun disk (keeps it round)
-            vec2 sunDiff = p - sunScreenPos;
-            float sunDistBloom = length(sunDiff);
-            float sunBloom = exp(-sunDistBloom * 20.0) * 0.5; // Tighter, circular glow
-            
-            // Dim sun disk and bloom when near horizon (user request)
-            // Sun sets at -0.5. Start dimming at 0.0 down to -0.5
-            float diskDimming = smoothstep(-0.6, 0.2, u_sun_pos.y);
-            sunCore *= diskDimming;
-            sunBloom *= diskDimming;
-            
-            // 2. Anisotropic glare at the horizon boundary (sunset bleed)
-            vec2 horizonGlowPos = vec2(u_sun_pos.x, max(sunY, horizonY));
+            // Anisotropic twilight glare along the horizon above the setting sun
+            vec2 horizonGlowPos = vec2(u_sun_pos.x, max(sunY, sunHorizonY));
             vec2 horizonGlowDiff = p - horizonGlowPos;
-            horizonGlowDiff.y *= 3.0; // Flatten vertically
+            horizonGlowDiff.y *= 3.5; // Flatten vertically along the horizon
             float horizonGlowDist = length(horizonGlowDiff);
             
-            // Glare intensity: fades out when sun is high, strong when sun is low
-            float horizonGlowIntensity = clamp(1.0 - (u_sun_pos.y + 0.5) * 2.0, 0.0, 1.0); 
-            // Also fade out if sun is too deep below
-            float deepFade = clamp((u_sun_pos.y + 0.65) * 3.0, 0.0, 1.0);
-            horizonGlowIntensity *= deepFade;
-
-            float horizonGlare = exp(-horizonGlowDist * 4.0) * 0.8 * horizonGlowIntensity;
+            float nearHorizon = 1.0 - smoothstep(0.0, 0.32, sunElev);
+            float aboveDeepNight = smoothstep(-0.28, -0.02, sunElev);
+            float horizonGlare = exp(-horizonGlowDist * 4.2) * 0.32 * nearHorizon * aboveDeepNight;
             
-            // Combine components
-            float sunIntensity = sunCore + sunBloom + horizonGlare;
-            
-            // Calc sun color (extinction)
-            // Need accurate optical depth for sun 
-            float sunRayLenCamera = raySphere(ro, sunDir, ATMOSPHERE_RADIUS).y;
+            // Calc sun extinction color along a ray clamped slightly above the grazing horizon
+            // so the visible upper limb of a setting sun stays warmly lit until fully set
+            float minExtY = -tanDip * sqrt(u_sun_pos.x * u_sun_pos.x + 1.0) + 0.032;
+            vec3 extSunDir = normalize(vec3(u_sun_pos.x, max(u_sun_pos.y, minExtY), -1.0));
+            float sunRayLenCamera = raySphere(ro, extSunDir, ATMOSPHERE_RADIUS).y;
             float odR = 0.0;
             float odM = 0.0;
             float dStep = sunRayLenCamera / 8.0;
             vec3 dPos = ro;
-            for(int j=0; j<8; j++) {
-                 vec3 sp = dPos + sunDir * (dStep * 0.5);
-                 float h = length(sp) - EARTH_RADIUS;
-                 odR += exp(-h / H_R) * dStep;
-                 odM += exp(-h / H_M) * dStep;
-                 dPos += sunDir * dStep;
+            for (int j = 0; j < 8; j++) {
+                vec3 sp = dPos + extSunDir * (dStep * 0.5);
+                float h = max(0.0, length(sp) - EARTH_RADIUS);
+                odR += exp(-h / H_R) * dStep;
+                odM += exp(-h / H_M) * dStep;
+                dPos += extSunDir * dStep;
             }
             
             vec3 sunExtinction = exp(-(RAYLEIGH_COEFF * odR + MIE_COEFF * 1.1 * odM));
-            // Boost red channel slightly for the glow to make it look warmer
-            vec3 sunColor = vec3(40.0) * sunExtinction; 
-            
-            color += sunColor * sunIntensity;
+            vec3 sunColor = vec3(40.0) * sunExtinction;
+            float horizonDim = mix(0.75, 1.0, smoothstep(-0.02, 0.25, sunElev));
 
-            // Tone mapping
-            color = vec3(1.0) - exp(-color * 3.0);
+            // Clip all sky, sun disk, bloom, and horizon glare cleanly at the horizon
+            vec3 skyColor = (color + sunColor * ((sunCore + sunBloom) * horizonDim + horizonGlare)) * skyMask;
 
-            gl_FragColor = vec4(color, 1.0);
+            // Tone mapping for sky
+            vec3 finalSky = vec3(1.0) - exp(-skyColor * 3.0);
+
+            // Composite evergreen forest silhouettes (R = foreground, G = distant treeline)
+            vec4 treeSample = texture2D(u_trees, uv);
+            float fgTree = treeSample.r;
+            float bgTree = treeSample.g;
+
+            vec3 silhouetteColor = vec3(0.008, 0.010, 0.014);
+            vec3 result = mix(silhouetteColor, finalSky, skyMask);
+
+            // Distant treeline: dark shadow with subtle atmospheric sky-haze tint
+            vec3 bgTreeColor = mix(silhouetteColor, finalSky * 0.35, 0.28);
+            result = mix(result, bgTreeColor, bgTree);
+
+            // Foreground evergreens: mostly black shadow with a faint backlight edge when sun is right behind
+            float needleEdge = fgTree * (1.0 - fgTree) * 4.0;
+            float sunBacklight = exp(-sunDist * 6.0) * sunVisible * skyMask;
+            vec3 fgTreeColor = silhouetteColor + finalSky * (0.04 + 0.22 * sunBacklight) * needleEdge;
+            result = mix(result, fgTreeColor, fgTree);
+
+            gl_FragColor = vec4(result, 1.0);
         }
     `;
 
@@ -247,6 +273,295 @@
     const resolutionLoc = gl.getUniformLocation(program, 'u_resolution');
     const timeLoc = gl.getUniformLocation(program, 'u_time');
     const sunPosLoc = gl.getUniformLocation(program, 'u_sun_pos');
+    const treesLoc = gl.getUniformLocation(program, 'u_trees');
+
+    // WebGL texture for procedural evergreen treeline silhouette (R = foreground, G = distant)
+    const treeTexture = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, treeTexture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.uniform1i(treesLoc, 0);
+
+    const treeCanvas = document.createElement('canvas');
+    const treeCtx = treeCanvas.getContext('2d');
+    const layerCanvas = document.createElement('canvas');
+    const layerCtx = layerCanvas.getContext('2d');
+
+    const EARTH_RADIUS = 1.0;
+    const RO_Y = 1.0001;
+    const TAN_DIP = Math.sqrt(RO_Y * RO_Y - EARTH_RADIUS * EARTH_RADIUS) / EARTH_RADIUS;
+
+    function horizonYWorld(px) {
+        return -0.5 - TAN_DIP * Math.sqrt(px * px + 1.0);
+    }
+
+    function mulberry32(seed) {
+        let a = seed >>> 0;
+        return function () {
+            a |= 0;
+            a = (a + 0x6D2B79F5) | 0;
+            let t = Math.imul(a ^ (a >>> 15), 1 | a);
+            t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+    }
+
+    function hashSeed(input) {
+        const str = String(input);
+        let h = 2166136261 >>> 0; // FNV-1a 32-bit offset basis
+        for (let i = 0; i < str.length; i++) {
+            h ^= str.charCodeAt(i);
+            h = Math.imul(h, 16777619);
+        }
+        // Final avalanche mix so adjacent seeds (e.g. "1" vs "2") diverge completely
+        h ^= h >>> 16;
+        h = Math.imul(h, 0x85ebca6b);
+        h ^= h >>> 13;
+        h = Math.imul(h, 0xc2b2ae35);
+        h ^= h >>> 16;
+        return h >>> 0;
+    }
+
+    const rawTreeSeed = canvas.dataset.treeSeed || window.location.pathname || 'default';
+    const treeSeed = hashSeed(rawTreeSeed);
+    const layoutRng = mulberry32(treeSeed);
+    const forestLayout = {
+        clearingCenter: (layoutRng() - 0.5) * 1.1,          // [-0.55, +0.55]
+        clearingHalfWidth: 0.14 + layoutRng() * 0.10,       // [0.14, 0.24]
+        macroPhase1: layoutRng() * Math.PI * 2,
+        macroPhase2: layoutRng() * Math.PI * 2,
+        macroPhase3: layoutRng() * Math.PI * 2,
+        ridgePhase1: layoutRng() * Math.PI * 2,
+        ridgePhase2: layoutRng() * Math.PI * 2,
+        bushPhase1: layoutRng() * Math.PI * 2,
+        bushPhase2: layoutRng() * Math.PI * 2,
+        bgRightSeed: Math.floor(layoutRng() * 0xffffffff) >>> 0,
+        bgLeftSeed: Math.floor(layoutRng() * 0xffffffff) >>> 0,
+        fgRightSeed: Math.floor(layoutRng() * 0xffffffff) >>> 0,
+        fgLeftSeed: Math.floor(layoutRng() * 0xffffffff) >>> 0,
+    };
+
+    function fillPoly(ctx, pts) {
+        if (pts.length < 3) return;
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length; i++) {
+            ctx.lineTo(pts[i][0], pts[i][1]);
+        }
+        ctx.closePath();
+        ctx.fill();
+    }
+
+    function drawEvergreen(ctx, cx, baseY, height, width, lean, rng, dpr) {
+        const topX = cx + lean * height;
+        const topY = baseY - height;
+
+        // Tapering trunk
+        const trunkBaseHalf = Math.max(0.6 * dpr, width * 0.07);
+        const trunkTopHalf = Math.max(0.25 * dpr, width * 0.012);
+        fillPoly(ctx, [
+            [cx - trunkBaseHalf, baseY + 6 * dpr],
+            [cx + trunkBaseHalf, baseY + 6 * dpr],
+            [topX + trunkTopHalf, topY + height * 0.05],
+            [topX - trunkTopHalf, topY + height * 0.05],
+        ]);
+
+        // Pointed crown spire
+        const spireH = height * (0.12 + rng() * 0.05);
+        const spireW = width * (0.09 + rng() * 0.04);
+        const spireBaseX = cx + lean * (height - spireH);
+        fillPoly(ctx, [
+            [topX, topY],
+            [spireBaseX + spireW, topY + spireH],
+            [spireBaseX, topY + spireH * 0.85],
+            [spireBaseX - spireW, topY + spireH],
+        ]);
+
+        // Species variation: slender spruce vs broader shaggy fir
+        const isNarrow = rng() < 0.55;
+        const tiers = Math.floor((isNarrow ? 11 : 9) + Math.min(11, (height / dpr) * 0.09));
+        const power = isNarrow ? (0.76 + rng() * 0.16) : (0.58 + rng() * 0.16);
+
+        // Draw left and right boughs independently for natural asymmetry
+        for (const side of [-1, 1]) {
+            let t = 0.07 + rng() * 0.04;
+            for (let i = 0; i < tiers; i++) {
+                if (t > 0.94) break;
+                const progress = t;
+                const tx = cx + lean * height * (1.0 - progress);
+                const ty = topY + progress * height;
+
+                let env = Math.pow(progress, power);
+                if (progress > 0.85) {
+                    env *= 1.0 - (progress - 0.85) * 1.1;
+                }
+                const jitter = 0.65 + rng() * 0.55;
+                const branchLen = Math.max(0.5 * dpr, width * 0.5 * env * jitter);
+
+                const droop = branchLen * (-0.10 + progress * 0.44 + (rng() - 0.5) * 0.16);
+                const boughThick = Math.max(0.9 * dpr, (height / tiers) * (0.78 + rng() * 0.48));
+
+                const tipX = tx + side * branchLen;
+                const tipY = ty + droop;
+
+                const mid1X = tx + side * branchLen * 0.42;
+                const mid1Y = ty + droop * 0.32 - boughThick * (0.26 + rng() * 0.24);
+                const tuft1X = tx + side * branchLen * 0.68;
+                const tuft1Y = ty + droop * 0.58 - boughThick * (0.16 + rng() * 0.26);
+
+                const subTipX = tx + side * branchLen * (0.82 + rng() * 0.14);
+                const subTipY = tipY + boughThick * (0.30 + rng() * 0.22);
+
+                const low1X = tx + side * branchLen * 0.70;
+                const low1Y = ty + droop * 0.82 + boughThick * (0.35 + rng() * 0.25);
+                const low2X = tx + side * branchLen * 0.35;
+                const low2Y = ty + droop * 0.48 + boughThick * (0.55 + rng() * 0.25);
+
+                fillPoly(ctx, [
+                    [tx - side * 0.8 * dpr, ty - boughThick * 0.24],
+                    [mid1X, mid1Y],
+                    [tuft1X, tuft1Y],
+                    [tipX, tipY],
+                    [subTipX, subTipY],
+                    [low1X, low1Y],
+                    [low2X, low2Y],
+                    [tx - side * 0.8 * dpr, ty + boughThick * 0.74],
+                ]);
+
+                t += (0.87 / tiers) * (0.76 + rng() * 0.48);
+            }
+        }
+    }
+
+    function forestProfile(px) {
+        // Seeded scenic clearing so the clipped horizon stays clearly visible on every page
+        const clearingDist = Math.abs(px - forestLayout.clearingCenter);
+        const clearingMask = Math.max(0, Math.min(1, (clearingDist - forestLayout.clearingHalfWidth) / 0.34));
+
+        const macro =
+            0.52 +
+            0.30 * Math.sin(px * 1.15 + forestLayout.macroPhase1) +
+            0.22 * Math.cos(px * 2.15 + forestLayout.macroPhase2) +
+            0.14 * Math.sin(px * 3.8 + forestLayout.macroPhase3);
+
+        return clearingMask * Math.max(0.15, Math.min(1.15, macro));
+    }
+
+    function updateTreeTexture(width, height, dpr) {
+        if (width <= 0 || height <= 0) return;
+
+        treeCanvas.width = width;
+        treeCanvas.height = height;
+        layerCanvas.width = width;
+        layerCanvas.height = height;
+
+        const aspect = width / height;
+        const pxPerUnit = height * 0.5;
+        const maxPx = aspect + 0.7;
+        const ridgeSteps = 140;
+
+        // Clear composite texture to opaque black
+        treeCtx.globalCompositeOperation = 'source-over';
+        treeCtx.fillStyle = '#000000';
+        treeCtx.fillRect(0, 0, width, height);
+
+        function populateTrees(ctx, dir, seedBase, isFg) {
+            const rng = mulberry32(seedBase);
+            const startOffset = forestLayout.clearingHalfWidth + (isFg ? 0.08 : 0.04);
+            let px = forestLayout.clearingCenter + dir * startOffset;
+
+            while (dir > 0 ? px < maxPx : px > -maxPx) {
+                const prof = forestProfile(px);
+                const spacing = isFg
+                    ? (0.055 + rng() * 0.105) * (prof < 0.3 ? 1.45 : 1.0)
+                    : (0.05 + rng() * 0.075);
+
+                if (prof > 0.08 || (!isFg && prof > 0.04 && rng() < 0.35)) {
+                    const rType = rng();
+                    let hScale;
+                    if (isFg) {
+                        if (rType < 0.18) {
+                            hScale = 0.42 + prof * 0.42 + rng() * 0.16;
+                        } else if (rType < 0.65) {
+                            hScale = 0.20 + prof * 0.32 + rng() * 0.16;
+                        } else {
+                            hScale = 0.13 + prof * 0.18 + rng() * 0.10;
+                        }
+                        if (Math.abs(px - forestLayout.clearingCenter) < forestLayout.clearingHalfWidth + 0.25) {
+                            hScale *= 0.85;
+                        }
+                    } else {
+                        hScale = 0.10 + prof * 0.24 + rng() * 0.14;
+                    }
+
+                    const treeH = hScale * pxPerUnit;
+                    const widthRatio = rType < 0.18
+                        ? (0.26 + rng() * 0.13)
+                        : (0.33 + rng() * 0.22);
+                    const treeW = treeH * widthRatio;
+                    const lean = (rng() - 0.5) * 0.075;
+
+                    const cx = width * 0.5 + px * pxPerUnit;
+                    const baseY = (1.0 - horizonYWorld(px)) * pxPerUnit + (isFg ? 4 : 2) * dpr;
+
+                    drawEvergreen(ctx, cx, baseY, treeH, treeW, lean, rng, dpr);
+                }
+                px += dir * spacing;
+            }
+        }
+
+        // Pass 1: Distant treeline & subtle ridge into Green channel
+        layerCtx.clearRect(0, 0, width, height);
+        layerCtx.fillStyle = '#00ff00';
+        const ridgePts = [];
+        for (let i = 0; i <= ridgeSteps; i++) {
+            const px = -maxPx + (2 * maxPx * i) / ridgeSteps;
+            const clearingDist = Math.abs(px - forestLayout.clearingCenter);
+            const ridgeLift = Math.max(0, Math.min(1, (clearingDist - (forestLayout.clearingHalfWidth + 0.06)) / 0.45)) *
+                (0.028 + 0.024 * Math.sin(px * 1.7 + forestLayout.ridgePhase1) + 0.015 * Math.cos(px * 3.4 + forestLayout.ridgePhase2));
+            const wy = horizonYWorld(px) + ridgeLift;
+            ridgePts.push([width * 0.5 + px * pxPerUnit, (1.0 - wy) * pxPerUnit]);
+        }
+        ridgePts.push([width + 20, height + 20]);
+        ridgePts.push([-20, height + 20]);
+        fillPoly(layerCtx, ridgePts);
+        populateTrees(layerCtx, 1, forestLayout.bgRightSeed, false);
+        populateTrees(layerCtx, -1, forestLayout.bgLeftSeed, false);
+
+        treeCtx.globalCompositeOperation = 'lighter';
+        treeCtx.drawImage(layerCanvas, 0, 0);
+
+        // Pass 2: Foreground evergreens & forest-floor undergrowth into Red channel
+        layerCtx.clearRect(0, 0, width, height);
+        layerCtx.fillStyle = '#ff0000';
+        const groundPts = [];
+        for (let i = 0; i <= ridgeSteps; i++) {
+            const px = -maxPx + (2 * maxPx * i) / ridgeSteps;
+            const prof = forestProfile(px);
+            const bush = prof > 0.12
+                ? prof * (0.022 + 0.012 * Math.sin(px * 9.5 + forestLayout.bushPhase1) + 0.008 * Math.cos(px * 17.3 + forestLayout.bushPhase2))
+                : -0.004;
+            const wy = horizonYWorld(px) + bush;
+            groundPts.push([width * 0.5 + px * pxPerUnit, (1.0 - wy) * pxPerUnit]);
+        }
+        groundPts.push([width + 20, height + 20]);
+        groundPts.push([-20, height + 20]);
+        fillPoly(layerCtx, groundPts);
+        populateTrees(layerCtx, 1, forestLayout.fgRightSeed, true);
+        populateTrees(layerCtx, -1, forestLayout.fgLeftSeed, true);
+
+        treeCtx.globalCompositeOperation = 'lighter';
+        treeCtx.drawImage(layerCanvas, 0, 0);
+
+        // Upload composite treeline texture to WebGL
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, treeTexture);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, treeCanvas);
+    }
 
     let startTime = Date.now();
 
@@ -379,12 +694,19 @@
 
     function resize() {
         const header = canvas.closest('header');
-        const width = canvas.offsetWidth;
-        const height = header ? header.offsetHeight : 300;
+        const cssWidth = canvas.offsetWidth;
+        const cssHeight = header ? header.offsetHeight : 300;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
+        const width = Math.max(1, Math.round(cssWidth * dpr));
+        const height = Math.max(1, Math.round(cssHeight * dpr));
+
+        canvas.style.height = cssHeight + 'px';
         canvas.width = width;
         canvas.height = height;
         gl.viewport(0, 0, width, height);
+
+        updateTreeTexture(width, height, dpr);
     }
     window.addEventListener('resize', resize);
     resize();
@@ -398,8 +720,9 @@
         const title = header.querySelector('h1');
         const intro = header.querySelector('.intro-text');
 
-        // Sun Screen Position (Pixels relative to canvas top-left)
+        // Sun Screen Position (CSS Pixels relative to canvas top-left)
         // Inverse of handleInput logic
+        const canvasRect = canvas.getBoundingClientRect();
         const aspect = canvas.width / canvas.height;
         const ndcX = currentSunX / aspect;
         const ndcY = currentSunY - 0.5;
@@ -410,16 +733,13 @@
         const u = (ndcX + 1.0) * 0.5;
         const v = 1.0 - (ndcY + 1.0) * 0.5;
 
-        const sunPxX = u * canvas.width;
-        const sunPxY = v * canvas.height;
+        const sunPxX = u * canvasRect.width;
+        const sunPxY = v * canvasRect.height;
 
         let minDist = 10000.0;
 
         // Helper to get distance to rect
         function distToRect(rect, x, y) {
-            // Rect is relative to viewport, so we need to offset by canvas position if canvas isn't at 0,0 locally?
-            // Canvas and text are both in header. Let's use getBoundingClientRect for both and compare.
-            const canvasRect = canvas.getBoundingClientRect();
             const sunGlobalX = canvasRect.left + x;
             const sunGlobalY = canvasRect.top + y;
 
