@@ -7,7 +7,7 @@ hide_meta = true
 
 ## About
 
-This website — **thoughts and tales** — is a personal, non-commercial collection of stories, shorts, and essays maintained by **Maximilian Klein**.
+This website **thoughts and tales** is a personal, non-commercial collection of stories, shorts, and essays maintained by **Maximilian Klein**.
 
 - **Author & Maintainer:** Maximilian Klein
 - **GitHub:** [github.com/littlehelicase](https://github.com/littlehelicase)
@@ -24,9 +24,9 @@ Because GoatCounter operates without cookies or personal data tracking, no cooki
 
 ## Responsible AI Use
 
-Every tale, short, and thought published on this website is written by me — **generative AI is not used to write or generate any texts**.
+Every tale, short, and thought published on this website is written by me. Generative AI is not used to write or generate any stories.
 
 Generative AI tools are used solely for:
 
 - **Proofreading** human-written texts (spelling, grammar, and phrasing feedback).
-- **Maintaining the website** itself (layout, styling, and interactive graphics such as the sky header).
+- **Maintaining the website** itself (layout, styling, imprint text 😅 and interactive graphics such as the sky header).
