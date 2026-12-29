@@ -410,6 +410,7 @@
         <canvas id="sky-canvas" 
             data-sun-x="{{ if .Params.sun_position }}{{ index .Params.sun_position 0 }}{{ else }}0.0{{ end }}"
             data-sun-y="{{ if .Params.sun_position }}{{ index .Params.sun_position 1 }}{{ else }}0.05{{ end }}"
+            data-tree-seed="{{ with .Params.tree_seed }}{{ . }}{{ else }}{{ .RelPermalink }}{{ end }}"
         ></canvas>
     </header>
 
