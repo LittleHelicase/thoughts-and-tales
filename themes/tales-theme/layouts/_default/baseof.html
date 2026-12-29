@@ -301,11 +301,42 @@
             hyphens: auto;
         }
 
-        article:not(.section-shorts) .content > p:first-of-type {
+        article:not(.section-shorts):not(.section-page) .content > p:first-of-type {
             font-size: 1.3rem;
             line-height: 1.8;
             color: #1a1a1a;
             margin-bottom: 2rem;
+        }
+
+        article .content h2 {
+            font-size: 1.6rem;
+            color: #1a1a1a;
+            margin-top: 2.5rem;
+            margin-bottom: 1rem;
+            line-height: 1.3;
+        }
+
+        article .content h2:first-child {
+            margin-top: 0.5rem;
+        }
+
+        article .content h3 {
+            font-size: 1.3rem;
+            color: #1a1a1a;
+            margin-top: 2rem;
+            margin-bottom: 0.75rem;
+            line-height: 1.35;
+        }
+
+        article .content a {
+            color: #1a1a1a;
+            text-decoration: none;
+            border-bottom: 1px solid #c4c4c4;
+            transition: border-color 0.2s ease, color 0.2s ease;
+        }
+
+        article .content a:hover {
+            border-color: #1a1a1a;
         }
 
         article .content blockquote {
@@ -369,6 +400,23 @@
             font-size: 0.9rem;
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
         }
+
+        footer a {
+            color: #6b6b6b;
+            text-decoration: none;
+            border-bottom: 1px solid transparent;
+            transition: color 0.2s ease, border-color 0.2s ease;
+        }
+
+        footer a:hover {
+            color: #1a1a1a;
+            border-color: #1a1a1a;
+        }
+
+        .footer-sep {
+            margin: 0 0.5rem;
+            color: #c4c4c4;
+        }
         .interact-label {
             position: absolute;
             bottom: 1rem;
@@ -419,7 +467,7 @@
     </main>
 
     <footer>
-        <p>{{ now.Year }} {{ .Site.Title }} by <span class="author-name">Maximilian Klein</span></p>
+        <p>{{ now.Year }} {{ .Site.Title }} by <span class="author-name">Maximilian Klein</span><span class="footer-sep">&middot;</span><a href="{{ "imprint/" | relURL }}">Imprint</a></p>
     </footer>
 
     {{ if eq .Params.sky "night" }}

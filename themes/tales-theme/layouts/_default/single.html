@@ -1,6 +1,7 @@
 {{ define "main" }}
-    <article class="section-{{ .Section }}">
+    <article class="{{ if .Section }}section-{{ .Section }}{{ else }}section-page{{ end }}">
         <h1>{{ .Title }}</h1>
+        {{ if and (not .Params.hide_meta) (not .Date.IsZero) }}
         <div class="meta">
             {{ if eq .Section "tales" }}
                 <span class="content-type-badge tale">Tale</span>
@@ -11,6 +12,7 @@
             {{ end }}
             <span>{{ .Date.Format "January 2, 2006" }}</span>
         </div>
+        {{ end }}
         <div class="content">
             {{ .Content }}
         </div>
