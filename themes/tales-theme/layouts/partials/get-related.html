@@ -1,0 +1,63 @@
+{{- $current := . -}}
+{{- $site := .Site -}}
+{{- $related := slice -}}
+{{- $seen := slice -}}
+
+{{- /* 1. Outgoing references declared in this page's `related` frontmatter */ -}}
+{{- with $current.Params.related -}}
+    {{- $refs := . -}}
+    {{- if not (reflect.IsSlice $refs) -}}
+        {{- $refs = slice $refs -}}
+    {{- end -}}
+    {{- range $refs -}}
+        {{- $ref := strings.TrimSuffix ".md" (strings.TrimPrefix "/" (printf "%v" .)) -}}
+        {{- $target := $site.GetPage $ref -}}
+        {{- if not $target -}}
+            {{- range $site.RegularPages -}}
+                {{- $p := . -}}
+                {{- with $p.File -}}
+                    {{- if and (not $target) (eq .ContentBaseName $ref) -}}
+                        {{- $target = $p -}}
+                    {{- end -}}
+                {{- end -}}
+            {{- end -}}
+        {{- end -}}
+        {{- if and $target (ne $target.RelPermalink $current.RelPermalink) (not (in $seen $target.RelPermalink)) -}}
+            {{- $related = $related | append $target -}}
+            {{- $seen = $seen | append $target.RelPermalink -}}
+        {{- end -}}
+    {{- end -}}
+{{- end -}}
+
+{{- /* 2. Incoming backlinks from other pages whose `related` references this page */ -}}
+{{- range $site.RegularPages -}}
+    {{- $candidate := . -}}
+    {{- if and (ne $candidate.RelPermalink $current.RelPermalink) (not (in $seen $candidate.RelPermalink)) -}}
+        {{- with $candidate.Params.related -}}
+            {{- $refs := . -}}
+            {{- if not (reflect.IsSlice $refs) -}}
+                {{- $refs = slice $refs -}}
+            {{- end -}}
+            {{- range $refs -}}
+                {{- $ref := strings.TrimSuffix ".md" (strings.TrimPrefix "/" (printf "%v" .)) -}}
+                {{- $target := $site.GetPage $ref -}}
+                {{- if not $target -}}
+                    {{- range $site.RegularPages -}}
+                        {{- $p := . -}}
+                        {{- with $p.File -}}
+                            {{- if and (not $target) (eq .ContentBaseName $ref) -}}
+                                {{- $target = $p -}}
+                            {{- end -}}
+                        {{- end -}}
+                    {{- end -}}
+                {{- end -}}
+                {{- if and $target (eq $target.RelPermalink $current.RelPermalink) (not (in $seen $candidate.RelPermalink)) -}}
+                    {{- $related = $related | append $candidate -}}
+                    {{- $seen = $seen | append $candidate.RelPermalink -}}
+                {{- end -}}
+            {{- end -}}
+        {{- end -}}
+    {{- end -}}
+{{- end -}}
+
+{{- return $related -}}
