@@ -24,7 +24,28 @@
                 {{ .Summary }}
             </div>
             {{ end }}
-            <a href="{{ .Permalink }}" class="read-more">Read <span aria-hidden="true">&rarr;</span></a>
+            <div class="tale-footer">
+                <a href="{{ .Permalink }}" class="read-more">Read <span aria-hidden="true">&rarr;</span></a>
+                {{- $related := partial "get-related.html" . -}}
+                {{- if gt (len $related) 0 }}
+                <div class="tale-related">
+                    <span class="tale-related-label">Connected:</span>
+                    {{ range $i, $item := $related }}
+                        {{- if gt $i 0 }}<span class="related-inline-sep">&middot;</span>{{ end -}}
+                        <a href="{{ $item.Permalink }}" class="tale-related-link">
+                            {{- if eq $item.Section "tales" -}}
+                                <span class="content-type-badge tale">Tale</span>
+                            {{- else if eq $item.Section "thoughts" -}}
+                                <span class="content-type-badge thought">Thought</span>
+                            {{- else if eq $item.Section "shorts" -}}
+                                <span class="content-type-badge short">Short</span>
+                            {{- end -}}
+                            <span>{{ $item.Title }}</span>
+                        </a>
+                    {{ end }}
+                </div>
+                {{- end }}
+            </div>
         </li>
         {{ end }}
     </ul>

@@ -265,6 +265,54 @@
             transform: translateX(3px);
         }
 
+        .tale-footer {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 0.75rem 1.5rem;
+            margin-top: 1.25rem;
+        }
+
+        .tale-footer .read-more {
+            margin-top: 0;
+        }
+
+        .tale-related {
+            display: inline-flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.45rem;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            font-size: 0.85rem;
+            color: #8a8a8a;
+        }
+
+        .tale-related-label {
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            font-size: 0.75rem;
+        }
+
+        .tale-related-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            text-decoration: none;
+            color: #4a4a4a;
+            transition: color 0.2s ease;
+        }
+
+        .tale-related-link:hover {
+            color: #1a1a1a;
+        }
+
+        .tale-related-link .content-type-badge,
+        .related-inline-link .content-type-badge {
+            padding: 0.15rem 0.55rem;
+            font-size: 0.68rem;
+        }
+
         article {
             max-width: 650px;
             margin: 0 auto;
@@ -389,6 +437,122 @@
             height: auto;
             display: block;
             margin: 1.5rem 0;
+        }
+
+        .related-inline {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.5rem;
+            margin-top: -1.75rem;
+            margin-bottom: 2.25rem;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            font-size: 0.88rem;
+            color: #8a8a8a;
+        }
+
+        .related-inline-label {
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            font-size: 0.75rem;
+        }
+
+        .related-inline-sep {
+            color: #c4c4c4;
+        }
+
+        .related-inline-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            text-decoration: none;
+            color: #4a4a4a;
+            transition: color 0.2s ease;
+        }
+
+        .related-inline-link:hover {
+            color: #1a1a1a;
+        }
+
+        .related-inline-title {
+            border-bottom: 1px solid #d4d4d4;
+            padding-bottom: 0.05rem;
+            transition: border-color 0.2s ease;
+        }
+
+        .related-inline-link:hover .related-inline-title {
+            border-color: #1a1a1a;
+        }
+
+        .related-section {
+            margin-top: 3.5rem;
+            padding-top: 2rem;
+            border-top: 1px solid #e8e8e8;
+        }
+
+        .related-section-label {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            font-size: 0.8rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: #8a8a8a;
+            margin-bottom: 1rem;
+        }
+
+        .related-list {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 0.85rem;
+        }
+
+        .related-card {
+            display: block;
+            padding: 1.15rem 1.35rem;
+            border: 1px solid #e8e8e8;
+            border-radius: 6px;
+            text-decoration: none;
+            color: inherit;
+            background: #fafafa;
+            transition: border-color 0.2s ease, background 0.2s ease;
+        }
+
+        .related-card:hover {
+            border-color: #c4c4c4;
+            background: #f5f5f5;
+        }
+
+        .related-card-header {
+            display: flex;
+            align-items: center;
+            gap: 0.65rem;
+        }
+
+        .related-card-title {
+            font-family: 'Playfair Display', 'Georgia', serif;
+            font-size: 1.25rem;
+            color: #1a1a1a;
+            line-height: 1.3;
+        }
+
+        .related-card-arrow {
+            margin-left: auto;
+            color: #8a8a8a;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            transition: transform 0.2s ease, color 0.2s ease;
+        }
+
+        .related-card:hover .related-card-arrow {
+            transform: translateX(3px);
+            color: #1a1a1a;
+        }
+
+        .related-card-summary {
+            margin-top: 0.6rem;
+            font-size: 0.98rem;
+            line-height: 1.6;
+            color: #5a5a5a;
         }
 
         footer {

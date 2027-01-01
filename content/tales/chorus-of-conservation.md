@@ -4,6 +4,7 @@ draft = false
 sky = "atmosphere"
 sun_position = [0.4, 0.6]
 title = 'Chorus of Conservation'
+related = ["thoughts/a-thought-on-religion"]
 +++
 
 “Come on Christian, hurry up!” I shouted.  

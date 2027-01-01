@@ -1,4 +1,5 @@
 {{ define "main" }}
+    {{- $related := partial "get-related.html" . -}}
     <article class="{{ if .Section }}section-{{ .Section }}{{ else }}section-page{{ end }}">
         <h1>{{ .Title }}</h1>
         {{ if and (not .Params.hide_meta) (not .Date.IsZero) }}
@@ -13,9 +14,70 @@
             <span>{{ .Date.Format "January 2, 2006" }}</span>
         </div>
         {{ end }}
+        {{ if gt (len $related) 0 }}
+        <div class="related-inline">
+            <span class="related-inline-label">Connected with</span>
+            {{ range $i, $item := $related }}
+                {{- if gt $i 0 }}<span class="related-inline-sep">&middot;</span>{{ end -}}
+                <a href="{{ $item.Permalink }}" class="related-inline-link">
+                    {{- if eq $item.Section "tales" -}}
+                        <span class="content-type-badge tale">Tale</span>
+                    {{- else if eq $item.Section "thoughts" -}}
+                        <span class="content-type-badge thought">Thought</span>
+                    {{- else if eq $item.Section "shorts" -}}
+                        <span class="content-type-badge short">Short</span>
+                    {{- end -}}
+                    <span class="related-inline-title">{{ $item.Title }}</span>
+                </a>
+            {{ end }}
+        </div>
+        {{ end }}
         <div class="content">
             {{ .Content }}
         </div>
+        {{ if gt (len $related) 0 }}
+        {{- $allTales := true -}}
+        {{- $allThoughts := true -}}
+        {{- $allShorts := true -}}
+        {{- range $related -}}
+            {{- if ne .Section "tales" }}{{ $allTales = false }}{{ end -}}
+            {{- if ne .Section "thoughts" }}{{ $allThoughts = false }}{{ end -}}
+            {{- if ne .Section "shorts" }}{{ $allShorts = false }}{{ end -}}
+        {{- end -}}
+        {{- $heading := "Connected" -}}
+        {{- if $allTales -}}
+            {{- $heading = cond (eq (len $related) 1) "Connected Tale" "Connected Tales" -}}
+        {{- else if $allThoughts -}}
+            {{- $heading = cond (eq (len $related) 1) "Connected Thought" "Connected Thoughts" -}}
+        {{- else if $allShorts -}}
+            {{- $heading = cond (eq (len $related) 1) "Connected Short" "Connected Shorts" -}}
+        {{- end -}}
+        <aside class="related-section" aria-label="{{ $heading }}">
+            <div class="related-section-label">{{ $heading }}</div>
+            <ul class="related-list">
+                {{ range $related }}
+                <li class="related-item">
+                    <a href="{{ .Permalink }}" class="related-card">
+                        <div class="related-card-header">
+                            {{ if eq .Section "tales" }}
+                                <span class="content-type-badge tale">Tale</span>
+                            {{ else if eq .Section "thoughts" }}
+                                <span class="content-type-badge thought">Thought</span>
+                            {{ else if eq .Section "shorts" }}
+                                <span class="content-type-badge short">Short</span>
+                            {{ end }}
+                            <span class="related-card-title">{{ .Title }}</span>
+                            <span class="related-card-arrow" aria-hidden="true">&rarr;</span>
+                        </div>
+                        {{ with .Summary }}
+                        <p class="related-card-summary">{{ . | plainify | truncate 160 }}</p>
+                        {{ end }}
+                    </a>
+                </li>
+                {{ end }}
+            </ul>
+        </aside>
+        {{ end }}
     </article>
 {{ end }}
 
